@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mini FPS 3D</title>
+<style>
+body{margin:0;overflow:hidden;background:#000}
+#ui{position:fixed;top:10px;left:10px;color:white;font-family:Arial;z-index:10}
+#cross{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);color:white;font-size:30px;pointer-events:none}
+.touch{position:fixed;bottom:20px;width:120px;height:120px;border:2px solid #fff8;border-radius:50%;z-index:20}
+#move{left:20px}
+#fire{right:20px;display:flex;align-items:center;justify-content:center;color:white;font-family:Arial}
+@media (pointer:fine){.touch{display:none}}
+</style>
+</head>
+<body>
+<div id="ui">NPCs abatidos: <span id="kills">0</span></div>
+<div id="cross">+</div>
+<div id="move" class="touch"></div>
+<div id="fire" class="touch">ATIRAR</div>
+
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js';
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x87ceeb);
+
+const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,0.1,1000);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+document.body.appendChild(renderer.domElement);
+
+const light=new THREE.DirectionalLight(0xffffff,1);
+light.position.set(5,10,5);
+scene.add(light);
+
+scene.add(new THREE.AmbientLight(0xffffff,0.7));
+
+const ground=new THREE.Mesh(
+ new THREE.PlaneGeometry(200,200),
+ new THREE.MeshLambertMaterial({color:0x228822})
+);
+ground.rotation.x=-Math.PI/2;
+scene.add(ground);
+
+camera.position.set(0,1.8,5);
+
+const keys={};
+addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+
+let yaw=0,pitch=0;
+document.body.onclick=()=>document.body.requestPointerLock?.();
+
+document.addEventListener('mousemove',e=>{
+ if(document.pointerLockElement===document.body){
+  yaw-=e.movementX*0.002;
+  pitch-=e.movementY*0.002;
+  pitch=Math.max(-1.2,Math.min(1.2,pitch));
+ }
+});
+
+const npcs=[];
+function spawnNPC(){
+ const m=new THREE.Mesh(
+  new THREE.BoxGeometry(1,2,1),
+  new THREE.MeshLambertMaterial({color:0xcc3333})
+ );
+ m.position.set((Math.random()-0.5)*50,1,(Math.random()-0.5)*50);
+ scene.add(m);
+ npcs.push(m);
+}
+for(let i=0;i<15;i++)spawnNPC();
+
+let kills=0;
+
+function shoot(){
+ const dir=new THREE.Vector3();
+ camera.getWorldDirection(dir);
+ const ray=new THREE.Raycaster(camera.position,dir);
+ const hit=ray.intersectObjects(npcs);
+ if(hit.length){
+   const npc=hit[0].object;
+   scene.remove(npc);
+   npcs.splice(npcs.indexOf(npc),1);
+   spawnNPC();
+   kills++;
+   document.getElementById('kills').textContent=kills;
+ }
+}
+
+addEventListener('click',()=>{
+ if(document.pointerLockElement===document.body) shoot();
+});
+
+document.getElementById('fire').addEventListener('touchstart',e=>{
+ e.preventDefault(); shoot();
+});
+
+let touchX=0,touchY=0;
+const move=document.getElementById('move');
+move.addEventListener('touchmove',e=>{
+ const t=e.touches[0];
+ const r=move.getBoundingClientRect();
+ touchX=((t.clientX-r.left)/r.width-0.5)*2;
+ touchY=((t.clientY-r.top)/r.height-0.5)*2;
+});
+
+move.addEventListener('touchend',()=>{touchX=touchY=0});
+
+addEventListener('resize',()=>{
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+});
+
+function animate(){
+ requestAnimationFrame(animate);
+
+ camera.rotation.order='YXZ';
+ camera.rotation.y=yaw;
+ camera.rotation.x=pitch;
+
+ const speed=0.12;
+ let mx=0,mz=0;
+
+ if(keys['w']) mz-=1;
+ if(keys['s']) mz+=1;
+ if(keys['a']) mx-=1;
+ if(keys['d']) mx+=1;
+
+ mx+=touchX;
+ mz+=touchY;
+
+ const sin=Math.sin(yaw), cos=Math.cos(yaw);
+ camera.position.x+=(mx*cos - mz*sin)*speed;
+ camera.position.z+=(mz*cos + mx*sin)*speed;
+
+ npcs.forEach(n=>{
+   const dx=camera.position.x-n.position.x;
+   const dz=camera.position.z-n.position.z;
+   const d=Math.hypot(dx,dz);
+   if(d>0.1){
+     n.position.x+=dx/d*0.01;
+     n.position.z+=dz/d*0.01;
+   }
+ });
+
+ renderer.render(scene,camera);
+}
+animate();
+</script>
+</body>
+</html>
